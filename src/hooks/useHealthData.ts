@@ -22,13 +22,13 @@ export function useHealthData(userId: string | null) {
       setLoading(true);
       setError(null);
 
-      const { data, error } = await supabase
+      const { data, error: err } = await (supabase
         .from('health_entries')
         .select('*')
-        .order('entry_date', { ascending: false });
+        .order('entry_date', { ascending: false }) as any);
 
-      if (error) throw error;
-      setEntries(data || []);
+      if (err) throw err;
+      setEntries((data || []) as HealthEntry[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors du chargement des données');
       console.error('Error fetching entries:', err);
@@ -41,14 +41,21 @@ export function useHealthData(userId: string | null) {
     if (!userId) return;
 
     try {
-      const { error } = await supabase
-        .from('health_entries')
-        .insert({
-          user_id: userId,
-          ...formData
-        });
+      const insertData = {
+        user_id: userId,
+        entry_date: formData.entry_date,
+        sleep_hours: formData.sleep_hours,
+        medication_taken: formData.medication_taken,
+        seizure_count: formData.seizure_count,
+        notes: formData.notes,
+        mood: formData.mood
+      };
 
-      if (error) throw error;
+      const { error: err } = await (supabase
+        .from('health_entries')
+        .insert([insertData] as any) as any);
+
+      if (err) throw err;
       await fetchEntries();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de l\'ajout');
@@ -60,15 +67,25 @@ export function useHealthData(userId: string | null) {
     if (!userId) return;
 
     try {
-      const { error } = await supabase
-        .from('health_entries')
-        .update({
-          ...formData,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', id);
+      const updateData = {
+        entry_date: formData.entry_date,
+        sleep_hours: formData.sleep_hours,
+        medication_taken: formData.medication_taken,
+        seizure_count: formData.seizure_count,
+        notes: formData.notes,
+        mood: formData.mood,
+        updated_at: new Date().toISOString()
+      };
 
-      if (error) throw error;
+      // @ts-ignore
+      const updateResult = await supabase
+        .from('health_entries')
+        // @ts-ignore
+        .update(updateData)
+        .eq('id', id);
+      const { error: err } = updateResult;
+
+      if (err) throw err;
       await fetchEntries();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la mise à jour');
@@ -78,12 +95,12 @@ export function useHealthData(userId: string | null) {
 
   const deleteEntry = async (id: string) => {
     try {
-      const { error } = await supabase
+      const { error: err } = await (supabase
         .from('health_entries')
         .delete()
-        .eq('id', id);
+        .eq('id', id) as any);
 
-      if (error) throw error;
+      if (err) throw err;
       await fetchEntries();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la suppression');

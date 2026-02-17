@@ -9,30 +9,47 @@ import { exportToCSV } from './utils/csvExport';
 import { Download, LogOut, BarChart3, List } from 'lucide-react';
 import type { HealthEntry } from './lib/database.types';
 import type { TimeRange } from './types';
+import type { User } from '@supabase/supabase-js';
 
 function App() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'form' | 'list' | 'charts'>('form');
   const [editingEntry, setEditingEntry] = useState<HealthEntry | undefined>(undefined);
   const [timeRange, setTimeRange] = useState<TimeRange>('week');
 
-  const { entries, loading: dataLoading, addEntry, updateEntry, deleteEntry } = useHealthData(user?.id);
-
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
+    console.log('App mounted');
+
+    const checkSession = async () => {
+      try {
+        console.log('Checking session...');
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (error) {
+          console.error('Session error:', error);
+        } else {
+          console.log('Session:', session?.user?.email);
+          setUser(session?.user ?? null);
+        }
+      } catch (err) {
+        console.error('Exception getting session:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    checkSession();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      (async () => {
-        setUser(session?.user ?? null);
-      })();
+      console.log('Auth state changed:', _event);
+      setUser(session?.user ?? null);
     });
 
-    return () => subscription.unsubscribe();
+    return () => subscription?.unsubscribe();
   }, []);
+
+  const userId = user?.id || null;
+  const { entries, loading: dataLoading, addEntry, updateEntry, deleteEntry } = useHealthData(userId);
 
   const handleSignIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -49,11 +66,16 @@ function App() {
   };
 
   const handleFormSubmit = async (data: any) => {
-    if (editingEntry) {
-      await updateEntry(editingEntry.id, data);
-      setEditingEntry(undefined);
-    } else {
-      await addEntry(data);
+    try {
+      if (editingEntry) {
+        await updateEntry(editingEntry.id, data);
+        setEditingEntry(undefined);
+      } else {
+        await addEntry(data);
+      }
+    } catch (err) {
+      console.error('Form submit error:', err);
+      throw err;
     }
   };
 
@@ -67,19 +89,26 @@ function App() {
   };
 
   const handleExportCSV = () => {
-    const filename = `health_data_${new Date().toISOString().split('T')[0]}.csv`;
-    exportToCSV(entries, filename);
+    try {
+      const filename = `health_data_${new Date().toISOString().split('T')[0]}.csv`;
+      exportToCSV(entries, filename);
+    } catch (err) {
+      console.error('Export error:', err);
+    }
   };
+
+  console.log('App render:', { loading, user: user?.email });
 
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
-        <div className="text-gray-600">Chargement...</div>
+        <div className="text-gray-600 text-lg">Chargement...</div>
       </div>
     );
   }
 
   if (!user) {
+    console.log('Showing auth form');
     return <AuthForm onSignIn={handleSignIn} onSignUp={handleSignUp} />;
   }
 
@@ -92,7 +121,7 @@ function App() {
             <div className="flex items-center gap-3">
               <button
                 onClick={handleExportCSV}
-                className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-50"
                 disabled={entries.length === 0}
               >
                 <Download className="w-4 h-4" />
